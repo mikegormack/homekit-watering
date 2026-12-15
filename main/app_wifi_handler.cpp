@@ -17,6 +17,7 @@
 #include <ctime>
 #include <memory>
 
+#include <stdio.h>
 #include <string.h>
 
 #include <freertos/FreeRTOS.h>
@@ -25,6 +26,7 @@
 #include <esp_wifi.h>
 #include <esp_event.h>
 #include <esp_log.h>
+#include <esp_mac.h>
 #include <esp_idf_version.h>
 
 #if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(4, 1, 0)
@@ -286,6 +288,19 @@ bool app_wifi_handler_init(void)
 	wifi_event_group = xEventGroupCreate();
 
 	s_wifi_netif = esp_netif_create_default_wifi_sta();
+
+	// Name shown by the router (DHCP hostname) instead of lwIP's default "espressif": sprinkler-<last 3 MAC bytes>
+	uint8_t mac[6] = {};
+	if (esp_read_mac(mac, ESP_MAC_WIFI_STA) == ESP_OK)
+	{
+		char hostname[32];
+		snprintf(hostname, sizeof(hostname), "sprinkler-%02x%02x%02x", mac[3], mac[4], mac[5]);
+		err = esp_netif_set_hostname(s_wifi_netif, hostname);
+		if (err != ESP_OK)
+			ESP_LOGW(TAG, "Failed to set hostname: %s", esp_err_to_name(err));
+		else
+			ESP_LOGI(TAG, "Hostname %s", hostname);
+	}
 
 	// Register our event handler for Wi-Fi, IP and Provisioning related events
 	err = esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, &event_handler, s_wifi_netif);
